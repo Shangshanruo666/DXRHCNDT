@@ -1,4 +1,4 @@
-# CN RomHack Dialog Workflow
+# CoopDX RomHack Chinese Workflow
 
 把 Coopdx RomHack 的 `smlua_text_utils_dialog_replace(...)`
 对话脚本，和「方便翻译 / 方便校对」的纯文本互相转换。
