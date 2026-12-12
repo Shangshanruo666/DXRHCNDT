@@ -1,0 +1,502 @@
+# -*- coding: utf-8 -*-
+"""文本度量 + 中文折行规则。
+
+宽度单位 unit3：1 个全角字符 = 3，1 个西文字符 = 1
+（即「3 个西文字符算一个全角字符」）。
+
+规则：
+  * 一行最多 8 个全角字符（24 unit3）
+  * 每页第 6 行（页末行）最多 7 个全角字符（21 unit3）
+  * 整个条目的最后一行不受页末 7 字限制
+  * 先按 8 全角分行；超过一页（6 行）才按页末 7 字重排一次
+  * 避头标点不落行首、避尾标点不落行尾
+  * 西文单词不可拆分，放不下就整词挪到下一行
+  * 破折号、省略号、颜文字（“:)”“:P”“xD”等）不可拆
+  * 用户原文里的换行优先级最高
+"""
+
+import re
+import unicodedata
+
+NL = chr(10)
+
+FULL = 3
+MAX_UNIT3 = 8 * FULL          # 一行上限
+PAGE_LAST_UNIT3 = 7 * FULL    # 页末行上限
+PAGE_LINES = 6                # 每页行数
+OPTION_MAX_UNIT3 = 6 * FULL   # 选项行（不含 /）合计上限
+
+# 按全角处理的符号（East Asian Width 为 Ambiguous 的常见中文符号）
+FULL_AMBIG = set("—…‥★☆※→←↑↓●○◆◇■□▲△▼▽·±×÷§¶†‡")
+
+# 避头：不能出现在行首
+NO_START = set("，。！？、：；）】》」』〕〉】”’…—～·%‰℃°!?,.;:)]}")
+# 避尾：不能出现在行尾
+NO_END = set("（【《「『〔〈“‘([{")
+
+# 不可拆分的组合标点
+COMBOS = ("——", "……", "--")
+
+# 西文单词内允许的字符
+WORD_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]{}_'-+#&@$^~|=*/<>")
+
+# 允许跟在冒号后的颜文字字符
+EMO_CHARS = set(")(PpDdOo3/|*+]-")
+
+# 选项行：lua 里是 `//XX//XXX` / `//XX////XXX`，导出的文本里统一写成 `/XX/XXX`
+# 判定条件：以 / 开头、至少**两段**斜杠（首段 + 分隔段），且不是缩进标记。
+# 只有一段斜杠的行（`/// Cloudy Maze`、`//(Closed)`、`//提示`、`/--标签`）
+# 一律视为缩进 / 标签行，原样保留斜杠串。
+OPTION_LUA_RE = re.compile(r"^//[^/\s]")     # lua 一侧：双斜杠开头
+OPTION_TXT_RE = re.compile(r"^/{1,2}[^/\s]")  # 文本一侧：单斜杠开头
+# `/// Cloudy Maze`、`//// Underground Lake` 是缩进标记，不是选项行
+INDENT_RE = re.compile(r"^/{3,}")
+SLASH_RUN_RE = re.compile(r"/+")
+
+# 换行前最后一个字符落在这里 → 判为作者有意换行，导出时保留换行
+BREAK_TAIL = set(".!?;:,。！？；：，、…—」』”’）】》")
+
+# 「Frauber - xxx」这种孤立符号，合并时要保留它后面的空格
+LOOSE_SYMS = set("-–—~/^&+=|")
+
+
+def char_w(ch):
+    """单字符宽度（unit3）。"""
+    if unicodedata.combining(ch):
+        return 0
+    if ch in FULL_AMBIG:
+        return FULL
+    return FULL if unicodedata.east_asian_width(ch) in ("W", "F") else 1
+
+
+def text_w(s):
+    return sum(char_w(c) for c in s)
+
+
+class Token(object):
+    __slots__ = ("text", "w", "kind")
+
+    def __init__(self, text, w, kind):
+        self.text = text
+        self.w = w
+        self.kind = kind      # word / sp / char / emo
+
+    def __repr__(self):
+        return "Token(%r,%d,%s)" % (self.text, self.w, self.kind)
+
+
+# 颜文字：:) :( :(( :))) :D ;P :'( >:( xD xDD O_O ^_^ T_T >_< =_= 之类。
+# 规则：可选的前缀 >/<，眼睛 : 或 ;，可选鼻子 -/'，后面跟任意组合的“嘴”字符；
+# 再加上整词型的 xD / O_O / ^_^ / T_T / >_< / =_= / '-'
+EMO_RE = re.compile(
+    r"(?:"
+    r"[<>]?[:;][-']?[)(\[\]dDpPoO03/\\|*+<>]+"
+    r"|[xX][dD]+"
+    r"|[Oo]_[Oo]|[Oo]_o"
+    r"|\^_?\^"
+    r"|[tT]_[tT]"
+    r"|>_<|=_=|'-'"
+    r")")
+
+
+def tokenize(s):
+    """切成不可再分的原子 token。西文单词整词一个 token，不会从中间断。"""
+    out = []
+    i = 0
+    n = len(s)
+    while i < n:
+        c = s[i]
+        if c in (" ", chr(9)):
+            j = i + 1
+            while j < n and s[j] in (" ", chr(9)):
+                j += 1
+            out.append(Token(" ", 1, "sp"))
+            i = j
+            continue
+        hit = None
+        for cb in COMBOS:
+            if s.startswith(cb, i):
+                hit = cb
+                break
+        if hit:
+            out.append(Token(hit, text_w(hit), "char"))
+            i += len(hit)
+            continue
+        m = EMO_RE.match(s, i)
+        if m:
+            t = m.group(0)
+            out.append(Token(t, text_w(t), "emo"))
+            i = m.end()
+            continue
+        if c in WORD_CHARS:
+            j = i + 1
+            while j < n and s[j] in WORD_CHARS:
+                j += 1
+            t = s[i:j]
+            out.append(Token(t, len(t), "word"))
+            i = j
+            continue
+        out.append(Token(c, char_w(c), "char"))
+        i += 1
+    return out
+
+
+def is_no_start(tok):
+    return tok.kind == "char" and tok.text[:1] in NO_START
+
+
+def is_no_end(tok):
+    return tok.kind == "char" and tok.text[-1:] in NO_END
+
+
+def cap_for_line(idx, page_lines=PAGE_LINES, page_rule=True, exempt=-1):
+    """第 idx 行（0 起）的宽度上限。"""
+    if idx == exempt or not page_rule:
+        return MAX_UNIT3
+    if (idx + 1) % page_lines == 0:
+        return PAGE_LAST_UNIT3
+    return MAX_UNIT3
+
+
+def is_marker(s):
+    """--WARNING-- 之类的独立标记。"""
+    t = s.strip()
+    return len(t) >= 4 and t.startswith("--") and t.endswith("--")
+
+
+def is_standalone(s):
+    """自带前缀的行：选项行、标签行、缩进标记行。
+
+    这类行是排版/标签语义，导出时独占一行，折行时原样输出。
+    """
+    t = s.strip()
+    return t.startswith("/") or t.startswith("--")
+
+
+def is_label(s):
+    """`--小屋主人` 这类以两个连字符开头的标签行（区别于 `--WARNING--` 标记）。"""
+    t = (s or "").strip()
+    return t.startswith("--") and not is_marker(t)
+
+
+# 「键：值」式的短标签行，如 `Circle: Shelter`、`右：工作电梯`
+LABEL_RE = re.compile(r"^[^\s:：]{1,14}[:：]\s*\S")
+
+
+def is_label_line(s):
+    """短小的「键：值」行 —— 列表项，导出时应各自独占一行。
+
+    只认「一整行就是 `键：值`」且宽度不超过一行的情况；
+    `Take my advice: When you` 这种句中冒号不算（键里有空格）。
+    """
+    t = (s or "").strip()
+    if not t or text_w(t) > MAX_UNIT3:
+        return False
+    return bool(LABEL_RE.match(t))
+
+
+def split_marker(s):
+    """把 `--警告--水管目前不安全` 拆成 (`--警告--`, `水管目前不安全`)。
+
+    没有独立标记（如 `--小屋主人`）时返回 `("", s)`。
+    """
+    t = (s or "").strip()
+    if not t.startswith("--"):
+        return "", t
+    end = t.find("--", 2)
+    if end < 0:
+        return "", t
+    return t[:end + 2], t[end + 2:].strip()
+
+
+def is_decoration(s):
+    """整行由同一个非字母数字符号重复构成（如 ★★★★★）。"""
+    t = s.strip()
+    if len(t) < 3:
+        return False
+    return all(ch == t[0] for ch in t) and not t[0].isalnum()
+
+
+# ------------------------------------------------------------ 选项行
+def _is_option(s):
+    """以 / 开头、不是缩进标记、且至少两段斜杠。"""
+    t = (s or "").strip()
+    if not t.startswith("/") or INDENT_RE.match(t):
+        return False
+    return len(SLASH_RUN_RE.findall(t)) >= 2
+
+
+def is_lua_option(s):
+    """lua 里的选项行：`//XX//XXX`、`//XX////XXX`（两段以上斜杠）。"""
+    t = (s or "").strip()
+    return bool(OPTION_LUA_RE.match(t)) and _is_option(t)
+
+
+def is_txt_option(s):
+    """文本里的选项行：`/XX/XXX`（两段以上斜杠）。"""
+    t = (s or "").strip()
+    return bool(OPTION_TXT_RE.match(t)) and _is_option(t)
+
+
+def option_to_text(s):
+    """lua 选项行 -> 文本选项行：`//Go!////Don't Go` -> `/Go!/Don't Go`。"""
+    t = (s or "").strip()
+    if not is_lua_option(t):
+        return t
+    parts = [p for p in re.split(r"/+", t) if p]
+    return "/" + "/".join(parts)
+
+
+def option_to_lua(s):
+    """文本选项行 -> lua 选项行：`/Go!/Don't Go` -> `//Go!//Don't Go`。
+
+    只有一个选项（`/--小屋主人` 这种标签）时保持原样。
+    """
+    t = (s or "").strip()
+    if not is_txt_option(t):
+        return t
+    parts = [p for p in re.split(r"/+", t) if p]
+    if len(parts) < 2:
+        return t
+    return "//" + "//".join(parts)
+
+
+def option_w(s):
+    """选项行里除 `/` 以外的宽度（unit3）。"""
+    return text_w((s or "").replace("/", ""))
+
+
+# ------------------------------------------------------------ 折行
+def _wrap_tokens(toks, start_idx, indent, page_lines, page_rule, exempt):
+    """把 token 序列折行，返回行列表。
+
+    start_idx: 这批行在整段文本中的起始行号（用于判断页末行）。
+    indent:    首行缩进的空格数（保留作者的手工居中排版）。
+    """
+    while toks and toks[-1].kind == "sp":
+        toks.pop()
+
+    lines = []
+    cur = []
+    cw = [indent]
+    guard = -1
+    pending_indent = indent
+
+    def cap():
+        return cap_for_line(start_idx + len(lines), page_lines, page_rule, exempt)
+
+    def emit():
+        nonlocal pending_indent
+        while cur and cur[-1].kind == "sp":
+            cur.pop()
+        s = "".join(t.text for t in cur)
+        if s:
+            lines.append(" " * pending_indent + s)
+        else:
+            pending_indent = 0
+            return
+        del cur[:]
+        cw[0] = 0
+        pending_indent = 0
+
+    i = 0
+    n = len(toks)
+    while i < n:
+        tok = toks[i]
+        if tok.kind == "sp" and not cur:
+            i += 1
+            continue
+        # 给紧跟其后的避头标点预留位置
+        need = tok.w
+        j = i + 1
+        while j < n and toks[j].kind != "sp" and is_no_start(toks[j]):
+            need += toks[j].w
+            j += 1
+        if not cur or cw[0] + need <= cap():
+            cur.append(tok)
+            cw[0] += tok.w
+            guard = -1
+            i += 1
+            continue
+        if guard == i or is_no_start(tok):
+            # 整词（或标点）比整行还宽：只能硬塞，绝不从中间拆
+            cur.append(tok)
+            cw[0] += tok.w
+            i += 1
+            continue
+        # 避尾：把行末的开引号 / 开括号带到下一行
+        carry = []
+        while cur and (cur[-1].kind == "sp" or is_no_end(cur[-1])):
+            t = cur.pop()
+            if t.kind != "sp":
+                carry.insert(0, t)
+        emit()
+        for t in carry:
+            cur.append(t)
+            cw[0] += t.w
+        guard = i
+    emit()
+    return lines
+
+
+def _render(blocks, page_lines, page_rule, exempt=-1):
+    """把预处理好的块渲染成行。blocks 元素：('raw', 行) / ('blank',) / ('wrap', 文本, 缩进)。"""
+    out = []
+    for item in blocks:
+        kind = item[0]
+        if kind == "blank":
+            if out and out[-1] != "":
+                out.append("")
+            continue
+        if kind == "raw":
+            out.append(item[1])
+            continue
+        out.extend(_wrap_tokens(tokenize(item[1]), len(out), item[2],
+                                page_lines, page_rule, exempt))
+    while out and out[-1] == "":
+        out.pop()
+    return out
+
+
+def _to_blocks(text):
+    """把文本预处理成块：标记行 / 选项行 / 装饰行原样，其余交给折行器。"""
+    blocks = []
+    for para in text.replace(chr(13), "").split(NL):
+        s = para.strip()
+        if not s:
+            blocks.append(("blank",))
+            continue
+        if is_decoration(s):
+            blocks.append(("raw", s))       # 装饰行（★★★★）不限宽度
+            continue
+        if is_lua_option(s) or is_txt_option(s):
+            blocks.append(("raw", option_to_lua(option_to_text(s))))
+            continue
+        if is_standalone(s) and text_w(s) <= MAX_UNIT3:
+            blocks.append(("raw", s))       # 标记行 / 标签行原样独占一行
+            continue
+        if is_standalone(s):
+            head, rest = split_marker(s)
+            if head and rest:
+                blocks.append(("raw", head))
+                s = rest
+            elif not rest:
+                blocks.append(("raw", s))
+                continue
+        lead = len(para) - len(para.lstrip(" "))
+        if lead < 2:
+            lead = 0                        # 1 个空格只是手滑，不算排版
+        blocks.append(("wrap", s, lead))
+    while blocks and blocks[-1] == ("blank",):
+        blocks.pop()
+    return blocks
+
+
+def layout(text, page_lines=PAGE_LINES):
+    """按中文排版规则折行，返回行列表（空串代表用户留的空行）。
+
+    两趟：先按 8 全角分行；超过一页才按页末 7 字重排，
+    并且整个条目的最后一行始终豁免页末规则。
+    """
+    blocks = _to_blocks(text)
+    lines = _render(blocks, page_lines, page_rule=False)
+    if len(lines) <= page_lines:
+        return lines
+    for _ in range(8):
+        exempt = len(lines) - 1
+        new = _render(blocks, page_lines, page_rule=True, exempt=exempt)
+        if new == lines:
+            return new
+        lines = new
+    return lines
+
+
+def _is_cjk(ch):
+    """汉字或中文标点 —— 这些之间断行不加空格。"""
+    if unicodedata.east_asian_width(ch) not in ("W", "F"):
+        return False
+    if ch in FULL_AMBIG:            # ★ ※ — … 之类，算符号不算汉字
+        return False
+    return True
+
+
+def needs_space(prev_ch, next_ch):
+    """合并两行时是否需要在中间补一个空格。
+
+    西文之间、西文与符号（如 `★ from`）之间要空格；
+    中文之间、中西之间不要，否则会变成 `地面不稳 定。`、`1-up 方块`。
+    """
+    return not _is_cjk(prev_ch) and not _is_cjk(next_ch)
+
+
+def merge_lines(body_lines):
+    """把 lua 里的物理行合并成逻辑行（用于导出 en 文本）。
+
+    * --WARNING-- 这类标记独占一行
+    * 选项行（以 / 开头）导出成 `/XX/XXX`
+    * 上一行以标点结尾 → 作者有意换行，保留
+    * 空行、缩进排版（≥2 空格）、装饰符号行 → 保留
+    * 其余合并，并在需要处补一个空格
+    """
+    logical = []
+    buf = ""
+
+    def flush():
+        if buf != "":
+            logical.append(buf.rstrip())
+
+    prev = None
+
+    def indent_of(s):
+        return len(s) - len(s.lstrip(" "))
+
+    for raw in body_lines:
+        s = raw.rstrip()
+        stripped = s.strip()
+        if stripped == "":
+            flush()
+            buf = ""
+            if logical and logical[-1] != "":
+                logical.append("")
+            prev = ""
+            continue
+        brk = (
+            prev is None
+            or prev == ""
+            or stripped.startswith("/")
+            or prev.strip().startswith("/")
+            or is_marker(stripped)
+            or is_marker(prev)
+            or is_label(stripped)
+            or is_label(prev)
+            # 「Circle: Shelter」这类列表项各自独占一行
+            or is_label_line(stripped)
+            or is_label_line(prev)
+            # 上一行以标点结尾：作者有意换行，保留
+            or prev.rstrip()[-1] in BREAK_TAIL
+            or is_decoration(prev)
+            or is_decoration(stripped)
+            or indent_of(s) >= 2
+            or indent_of(prev) >= 2
+        )
+        if brk:
+            flush()
+            buf = s if indent_of(s) >= 2 else stripped
+        elif buf == "":
+            buf = stripped
+        elif buf.endswith(" "):
+            buf = buf + stripped
+        elif len(buf) >= 2 and buf[-2] == " " and buf[-1] in LOOSE_SYMS:
+            # 「Frauber -」这种孤立符号后本来就有空格，恢复它
+            buf = buf + " " + stripped
+        elif needs_space(buf[-1], stripped[0]):
+            buf = buf + " " + stripped
+        else:
+            buf = buf + stripped
+        prev = s
+    flush()
+    while logical and logical[-1] == "":
+        logical.pop()
+    while logical and logical[0] == "":
+        logical.pop(0)
+    return [option_to_text(x) if is_lua_option(x) else x for x in logical]
