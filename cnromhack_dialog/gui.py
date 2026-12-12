@@ -25,6 +25,7 @@ class App(object):
         self.win.geometry("880x620")
         self.win.minsize(720, 480)
 
+        pipeline.ensure_dialog(self.root_dir)
         self._build_ui()
         self._refresh_status()
         self.win.after(120, self._drain)
@@ -55,7 +56,7 @@ class App(object):
             btns, text="① 导出 dialog → en/ + table/", command=self._do_export)
         self.btn_export.pack(side="left", padx=4)
         self.btn_build = ttk.Button(
-            btns, text="② 生成 cn/ → out/ (+ WARN/)", command=self._do_build)
+            btns, text="② 生成 cn/ → out/ (+ warn/)", command=self._do_build)
         self.btn_build.pack(side="left", padx=4)
         self.btn_check = ttk.Button(btns, text="仅检查", command=self._do_check)
         self.btn_check.pack(side="left", padx=4)
@@ -86,6 +87,7 @@ class App(object):
         if d:
             self.var_root.set(d)
             self.root_dir = os.path.abspath(d)
+            pipeline.ensure_dialog(self.root_dir)
             self._refresh_status()
 
     def _open_dir(self):
@@ -135,7 +137,7 @@ class App(object):
 
     def _refresh_status(self):
         root = self.var_root.get() or "."
-        dirs = pipeline.ensure_dirs(root)
+        dirs = pipeline.dir_paths(root)
         n_dialog = len(pipeline.list_lua(dirs[pipeline.DIR_DIALOG]))
         n_en = len(pipeline.list_txt(dirs[pipeline.DIR_EN]))
         n_table = len(pipeline.list_txt(dirs[pipeline.DIR_TABLE]))
@@ -146,7 +148,7 @@ class App(object):
         gn = len(glyphs.GlyphTable(gpath).chars) if gpath else 0
         self.var_status.set(
             "dialog/ %d 个 lua      en/ %d 个 txt      table/ %d 个 txt\n"
-            "cn/ %d 个 txt          out/ %d 个 lua     WARN/ %d 份报告\n"
+            "cn/ %d 个 txt          out/ %d 个 lua     warn/ %d 份报告\n"
             "字形表：%s（%d 字符）"
             % (n_dialog, n_en, n_table, n_cn, n_out, n_warn,
                gpath or "未找到", gn))
@@ -214,7 +216,7 @@ class App(object):
                 for p in reports:
                     self._log("  报告 -> " + os.path.basename(p))
                 return ("已生成 %d 个 lua 到 out/；%d 个文件有问题，"
-                        "见 WARN/" % (len(jobs), len(reports)))
+                        "见 warn/" % (len(jobs), len(reports)))
             return "已生成 %d 个 lua 到 out/，未发现问题" % len(jobs)
         self._run("生成", fn)
 
@@ -222,7 +224,7 @@ class App(object):
         def fn():
             from . import convert
             root = self._root()
-            dirs = pipeline.ensure_dirs(root)
+            dirs = pipeline.dir_paths(root)
             names = pipeline.list_txt(dirs[pipeline.DIR_CN])
             if not names:
                 return "cn/ 里没有 .txt 文件"

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""整个工作流：目录扫描、导出、回写、WARN 报告。
+"""整个工作流：目录扫描、导出、回写、warn 报告。
 
 目录约定（都相对工作目录）：
     dialog/   原始 lua          输入
@@ -7,7 +7,13 @@
     table/    翻译表            输出  <lua文件名>.txt
     cn/       用户汉化文本      输入  <lua文件名>.txt
     out/      生成的 lua        输出  <lua文件名>.lua
-    WARN/     非法字符报告      输出  <lua文件名>.txt
+    warn/     非法字符报告      输出  <lua文件名>.txt（有问题才生成）
+
+什么时候建目录：
+    启动脚本         -> dialog/
+    export           -> dialog/ en/ table/ cn/
+    build            -> cn/ out/，出现警告时再建 warn/
+    --init / init_all-> 全部
 """
 
 import os
@@ -19,7 +25,7 @@ DIR_EN = "en"
 DIR_TABLE = "table"
 DIR_CN = "cn"
 DIR_OUT = "out"
-DIR_WARN = "WARN"
+DIR_WARN = "warn"
 
 ALL_DIRS = (DIR_DIALOG, DIR_EN, DIR_TABLE, DIR_CN, DIR_OUT, DIR_WARN)
 
@@ -46,13 +52,29 @@ class Job(object):
 
 
 # ------------------------------------------------------------------ 工具
-def ensure_dirs(root):
+def dir_paths(root):
+    """各子目录路径，不创建。"""
+    return dict((name, os.path.join(root, name)) for name in ALL_DIRS)
+
+
+def ensure_dirs(root, names):
+    """只创建 names 里列出的子目录，返回 name -> 路径。"""
     out = {}
-    for name in ALL_DIRS:
+    for name in names:
         p = os.path.join(root, name)
         os.makedirs(p, exist_ok=True)
         out[name] = p
     return out
+
+
+def ensure_dialog(root):
+    """启动脚本时只建 dialog/。"""
+    return ensure_dirs(root, (DIR_DIALOG,))[DIR_DIALOG]
+
+
+def init_all(root):
+    """一次性建好全部子目录（Android / 手动准备环境用）。"""
+    return ensure_dirs(root, ALL_DIRS)
 
 
 def _list(folder, ext):
@@ -240,12 +262,12 @@ def render_lua(entries, src=None):
     return nl.join(out) + nl
 
 
-# ------------------------------------------------------------------ WARN
+# ------------------------------------------------------------------ warn
 CN_NUM = "零一二三四五六七八九十"
 
 
 def write_warn_report(path, txt_name, jobs):
-    """把非法字符 / 排版警告报告写进 WARN/，返回是否真的写入了。"""
+    """把非法字符 / 排版警告报告写进 warn/，返回是否真的写入了。"""
     lines = []
     title = "%s 转换警告报告" % txt_name
     lines.append(title)
@@ -320,7 +342,7 @@ def write_warn_report(path, txt_name, jobs):
 # ------------------------------------------------------------------ 批量
 def run_export(root, progress=None):
     """dialog/ -> en/ + table/"""
-    dirs = ensure_dirs(root)
+    dirs = ensure_dirs(root, (DIR_DIALOG, DIR_EN, DIR_TABLE, DIR_CN))
     jobs = []
     names = list_lua(dirs[DIR_DIALOG])
     if not names:
@@ -339,10 +361,12 @@ def run_export(root, progress=None):
 
 
 def run_build(root, progress=None):
-    """cn/ -> out/ + WARN/"""
-    dirs = ensure_dirs(root)
+    """cn/ -> out/ (+ warn/)"""
+    dirs = ensure_dirs(root, (DIR_CN, DIR_OUT))
+    paths = dir_paths(root)
     jobs = []
     reports = []
+    warn_dir = None
     names = list_txt(dirs[DIR_CN])
     if not names:
         return jobs, reports
@@ -353,20 +377,23 @@ def run_build(root, progress=None):
         job = chinese_to_lua(
             os.path.join(dirs[DIR_CN], name),
             os.path.join(dirs[DIR_OUT], s + ".lua"),
-            skeleton_lua=os.path.join(dirs[DIR_DIALOG], s + ".lua"),
-            table_path=os.path.join(dirs[DIR_TABLE], s + ".txt"),
+            skeleton_lua=os.path.join(paths[DIR_DIALOG], s + ".lua"),
+            table_path=os.path.join(paths[DIR_TABLE], s + ".txt"),
         )
         jobs.append(job)
-        p = os.path.join(dirs[DIR_WARN], s + ".txt")
+        p = os.path.join(paths[DIR_WARN], s + ".txt")
         if job.bad_chars or job.warnings:
+            if warn_dir is None:
+                warn_dir = ensure_dirs(root, (DIR_WARN,))[DIR_WARN]
+            p = os.path.join(warn_dir, s + ".txt")
             if write_warn_report(p, s, [job]):
                 reports.append(p)
-                job.add("%s: 警告报告 -> WARN/%s.txt" % (job.name, s))
+                job.add("%s: 警告报告 -> warn/%s.txt" % (job.name, s))
         elif os.path.isfile(p):
             # 上一次的报告已过期（这次没有问题了），删掉免得误导
             try:
                 os.remove(p)
-                job.add("%s: 已清除过期的 WARN/%s.txt" % (job.name, s))
+                job.add("%s: 已清除过期的 warn/%s.txt" % (job.name, s))
             except OSError:
                 pass
     return jobs, reports

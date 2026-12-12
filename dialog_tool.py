@@ -3,8 +3,9 @@
 
     python dialog_tool.py              # 打开图形界面
     python dialog_tool.py export       # 导出 dialog/ -> en/ + table/
-    python dialog_tool.py build        # cn/ -> out/ (+ WARN/)
+    python dialog_tool.py build        # cn/ -> out/ (+ warn/)
     python dialog_tool.py check        # 只检查 cn/ 文本
+    python dialog_tool.py --init       # 建好全部目录后退出（Android 用）
     python dialog_tool.py -C 某目录 export
 """
 

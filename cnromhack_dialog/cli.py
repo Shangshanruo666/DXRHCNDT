@@ -25,7 +25,6 @@ def _print_jobs(jobs):
 
 
 def cmd_export(args):
-    dirs = pipeline.ensure_dirs(args.root)
     jobs = pipeline.run_export(
         args.root, progress=lambda i, n, m: print("[%d/%d] %s" % (i + 1, n, m)))
     if not jobs:
@@ -38,7 +37,6 @@ def cmd_export(args):
 
 
 def cmd_build(args):
-    dirs = pipeline.ensure_dirs(args.root)
     jobs, reports = pipeline.run_build(
         args.root, progress=lambda i, n, m: print("[%d/%d] %s" % (i + 1, n, m)))
     if not jobs:
@@ -47,7 +45,7 @@ def cmd_build(args):
     _print_jobs(jobs)
     print("生成完成：%d 个文件 -> out/" % len(jobs))
     if reports:
-        print("有 %d 个文件有不合法字符或排版问题，报告在 WARN/：" % len(reports))
+        print("有 %d 个文件有不合法字符或排版问题，报告在 warn/：" % len(reports))
         for p in reports:
             print("  " + os.path.basename(p))
     else:
@@ -58,7 +56,7 @@ def cmd_build(args):
 def cmd_check(args):
     """只检查 cn/ 文本的排版与字形，不写 lua。"""
     from . import convert, glyphs
-    dirs = pipeline.ensure_dirs(args.root)
+    dirs = pipeline.dir_paths(args.root)
     names = pipeline.list_txt(dirs[pipeline.DIR_CN])
     if not names:
         print("cn/ 里没有 .txt 文件")
@@ -92,12 +90,15 @@ def main(argv=None):
         description="smlua dialog.lua <-> 可翻译文本 双向转换工具")
     p.add_argument("-C", "--root", default=".",
                    help="工作目录（含 dialog/ cn/ en/ 等子目录），默认当前目录")
+    p.add_argument("-i", "--init", action="store_true",
+                   help="先建好 dialog/ en/ table/ cn/ out/ warn/ 再退出"
+                        "（Android 上没法手动建目录时用）")
     sub = p.add_subparsers(dest="cmd")
 
     sp = sub.add_parser("export", help="dialog/*.lua -> en/*.txt + table/*.txt")
     sp.set_defaults(func=cmd_export)
 
-    sp = sub.add_parser("build", help="cn/*.txt -> out/*.lua (+ WARN/)")
+    sp = sub.add_parser("build", help="cn/*.txt -> out/*.lua (+ warn/)")
     sp.set_defaults(func=cmd_build)
 
     sp = sub.add_parser("check", help="只检查 cn/ 里的文本")
@@ -108,6 +109,13 @@ def main(argv=None):
         "cnromhack_dialog.gui", fromlist=["main"]).main(a.root))
 
     args = p.parse_args(argv)
+    pipeline.ensure_dialog(args.root)
+    if args.init:
+        dirs = pipeline.init_all(args.root)
+        print("已创建：")
+        for name in pipeline.ALL_DIRS:
+            print("  " + dirs[name])
+        return 0
     if not getattr(args, "cmd", None):
         p.print_help()
         return 0

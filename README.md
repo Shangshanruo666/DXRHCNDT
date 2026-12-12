@@ -32,6 +32,7 @@ python dialog_tool.py export      # dialog/*.lua  -> en/*.txt + table/*.txt
 python dialog_tool.py build       #  cn/*.txt     -> out/*.lua (+ WARN/)
 python dialog_tool.py check       # 只检查 cn/ 里的文本，不写 lua
 python dialog_tool.py -C 某目录 build # 指定工作目录
+python dialog_tool.py init        # 生成所有所需目录
 ```
 
 `check` 有问题时返回码是 2，方便写进 CI / 批处理。
@@ -45,9 +46,11 @@ python dialog_tool.py -C 某目录 build # 指定工作目录
 | `table/` | 翻译表 `DIALOG_000 : 1, 6, 30, 200` | 输出 |
 | `cn/` | **你放汉化文本的地方**，文件名必须和 `en/` 里的一致 | 输入 |
 | `out/` | 生成的 lua，可以直接替换进 mod | 输出 |
-| `WARN/` | 非法字符 / 排版问题的报告（有问题才生成） | 输出 |
+| `warn/` | 非法字符 / 排版问题的报告（有问题才生成） | 输出 |
 
 `cn_glyphs.h` 放在工作目录里（和 `dialog_tool.py` 同级），用来判断哪些字符游戏里无法显示。找不到就会跳过字形检查。
+
+目录会在运行脚本时自动生成，也可使用 `python dialog_tool.py init` 生成（Android推荐使用此方式）。
 
 ## 可翻译文本长什么样
 
@@ -88,9 +91,11 @@ Good luck!"
 * `a`、`x`、`y` 从 `table/` 回填；没有翻译表时取自 `dialog/` 里的原 lua。
 * 输出沿用源 lua 的换行符（CRLF 进 CRLF 出）。
 
-## WARN 报告
+## warn 报告
 
 `build` 之后会逐条比对 `cn_glyphs.h`。非 ASCII 且不在字形表里的字符算非法。
+
+检测出问题时会在 `warn/` 里生成文件名与 lua 一致的报告。
 
 同一个报告里还会列出排版问题：
 
