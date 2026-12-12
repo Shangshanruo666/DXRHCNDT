@@ -116,6 +116,4 @@ cnromhack_dialog/
 _t_spec.py              回归自测：python -X utf8 _t_spec.py
 ```
 
-仓库自带 `dialog` 等空文件夹，目的是让用户 clone 即用
-
 Windows 控制台看中文请加 `-X utf8`，否则可能乱码。
