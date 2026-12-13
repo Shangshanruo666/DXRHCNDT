@@ -193,8 +193,15 @@ def is_label(s):
     return t.startswith("--") and not is_marker(t)
 
 
-# 「键：值」式的短标签行，如 `Circle: Shelter`、`右：工作电梯`
-LABEL_RE = re.compile(r"^[^\s:：]{1,14}[:：]\s*\S")
+# 「键：值」式的短标签行，如 `Circle: Shelter`、`Red Circle: Elevator 2`、`右：工作电梯`
+# 键只允许：1 个西文词，或 2 个首字母大写的西文词，或 1~2 个汉字。
+# 这样 `Take my advice: When you`、`关的玩法了：走通`、`了。:P` 都不会误判。
+LABEL_RE = re.compile(
+    r"^(?:"
+    r"[A-Za-z][A-Za-z0-9.'\-]*(?:\s[A-Z][A-Za-z0-9.'\-]*)?"
+    r"|[\u4e00-\u9fff]{1,2}"
+    r")[:：]\s*\S"
+)
 
 
 def is_label_line(s):
@@ -251,7 +258,8 @@ def is_dash_wrapped(s):
     return bool(DASH_WRAP_RE.match((s or "").strip()))
 
 
-# 列表编号：`1.`、`S1-`、`(1)`、`一、`、`One.` 都算一项的开头（圈号游戏里显示不了，不算）
+# 列表编号：`1.`、`S1-`、`(1)`、`一、`、`One.`、`First`、`第一` 都算一项的开头
+# （圈号游戏里显示不了，不算）
 LIST_MARK_RE = re.compile(
     r"(?:"
     r"[A-Za-z]?\d{1,3}[.)]\s+\S"
@@ -259,12 +267,14 @@ LIST_MARK_RE = re.compile(
     r"|[（(]\d{1,3}[)）]\s*\S"
     r"|[一二三四五六七八九十百]+[、.．)）:：\-]\s*\S"
     r"|(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)[.):、]\s*\S"
+    r"|(?:First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth)\b"
+    r"|第[一二三四五六七八九十]"
     r")"
 )
 
 
 def is_list_start(s):
-    """`1. xxx`、`S1-xxx`、`一、xxx`、`One. xxx` 这类编号项。"""
+    """`1. xxx`、`S1-xxx`、`一、xxx`、`One. xxx`、`First xxx`、`第1项` 这类编号项。"""
     return bool(LIST_MARK_RE.match((s or "").strip()))
 
 

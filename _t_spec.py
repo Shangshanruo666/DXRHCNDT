@@ -90,6 +90,17 @@ check("列表项跨行合并",
 check("中文/英文编号", [T.is_list_start(x) for x in
                    ("一、第一项", "One. First", "（3）项", "2、项目", "10) 项")],
       [True] * 5)
+check("First/第 \u4e5f\u7b97\u7f16\u53f7",
+      [T.is_list_start(x) for x in
+       ("First, we go", "First we go", "\u7b2c\u4e00\u6b21\u53bb", "Tenth try")],
+      [True] * 4)
+check("Firstly/\u53e5\u4e2d first \u4e0d\u7b97",
+      [T.is_list_start(x) for x in ("Firstly, we go", "The first time")],
+      [False, False])
+check("First \u524d\u4fdd\u7559\u6362\u884c",
+      merge(["Some intro line", "First, go left"]),
+      ["Some intro line", "First, go left"])
+
 check("非编号不误判", [T.is_list_start(x) for x in
                  ("1998 was a year", "100 coins", "1.5 hours later",
                   "Yours truly--")], [False] * 4)
@@ -202,6 +213,15 @@ check("别名函数可回写", luaio.render_entry(_lf2.entries[0]),
 # 连续空行是两行间距，导出和折行都不能吞
 check("连续空行合并保留", T.merge_lines(["甲", "", "", "乙"]), ["甲", "", "", "乙"])
 check("连续空行折行保留", T.layout("甲\n\n\n乙"), ["甲", "", "", "乙"])
+
+# 「键：值」标签行：英文键（1 词或 2 个大写词）和 1~2 字中文键，其余不算
+check("标签行：英文", T.is_label_line("Circle: Shelter"), True)
+check("标签行：两词键", T.is_label_line("Red Circle: Elevator 2"), True)
+check("标签行：中文", T.is_label_line("\u53f3\uff1a\u5de5\u4f5c\u7535\u68af"), True)
+check("标签行：句中冒号", T.is_label_line("Take my advice: When you"), False)
+check("标签行：中文长键", T.is_label_line("\u5173\u7684\u73a9\u6cd5\u4e86\uff1a\u8d70\u901a"), False)
+check("标签行：小写两词", T.is_label_line("This level: run both"), False)
+check("标签行：颜文字", T.is_label_line("\u4e86\u3002:P"), False)
 
 # 行尾分页标记（1 of 5）
 check("分页标记保留换行", merge(["Page 1 of 5", "Next line"]),
