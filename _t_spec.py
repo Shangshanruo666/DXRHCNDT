@@ -63,6 +63,23 @@ _paras = T.layout("地面不稳\n定。在任何情况下")
 if _paras[0] != "地面不稳" or "".join(_paras) != "地面不稳定性。在任何情况下".replace("性", ""):
     fails.append(("保留用户换行", _paras, "首行应为「地面不稳」且拼回等于原文"))
 
+# 编号列表项各自成行（阿拉伯 / 中文 / 英文数字）
+check("S1- 列表项", merge(["Star Names:", "S1-Vanish Cap Unlocked!",
+                          "S2-Deathzone Speedrun"]),
+      ["Star Names:", "S1-Vanish Cap Unlocked!", "S2-Deathzone Speedrun"])
+check("1. 列表项", merge(["Star Names:", "1. Shine Down Moonlight",
+                         "2. Konami Counting"]),
+      ["Star Names:", "1. Shine Down Moonlight", "2. Konami Counting"])
+check("列表项跨行合并",
+      merge(["3. Going Backwards to", "go Forwards", "4. Speedy Ascension"]),
+      ["3. Going Backwards to go Forwards", "4. Speedy Ascension"])
+check("中文/英文编号", [T.is_list_start(x) for x in
+                   ("一、第一项", "One. First", "（3）项", "2、项目", "10) 项")],
+      [True] * 5)
+check("非编号不误判", [T.is_list_start(x) for x in
+                 ("1998 was a year", "100 coins", "1.5 hours later",
+                  "Yours truly--")], [False] * 4)
+
 # 颜文字不拆
 for emo in (":)", ":P", ":D", ";)", "xD", "XD", ":(", ":(( ", ">:(",
             ":)))", ":'(", ":3", ":|", "^_^", "T_T", ">_<", "=)"):

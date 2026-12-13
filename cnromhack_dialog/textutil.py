@@ -249,6 +249,23 @@ def is_dash_wrapped(s):
     return bool(DASH_WRAP_RE.match((s or "").strip()))
 
 
+# 列表编号：`1.`、`S1-`、`(1)`、`一、`、`One.` 都算一项的开头（圈号游戏里显示不了，不算）
+LIST_MARK_RE = re.compile(
+    r"(?:"
+    r"[A-Za-z]?\d{1,3}[.)]\s+\S"
+    r"|[A-Za-z]?\d{1,3}[、．,，:：\-]\s*\S"
+    r"|[（(]\d{1,3}[)）]\s*\S"
+    r"|[一二三四五六七八九十百]+[、.．)）:：\-]\s*\S"
+    r"|(?:One|Two|Three|Four|Five|Six|Seven|Eight|Nine|Ten)[.):、]\s*\S"
+    r")"
+)
+
+
+def is_list_start(s):
+    """`1. xxx`、`S1-xxx`、`一、xxx`、`One. xxx` 这类编号项。"""
+    return bool(LIST_MARK_RE.match((s or "").strip()))
+
+
 def is_deco_line(s):
     """整行首尾都是 `-` / `★` / `☆` 的装饰行。"""
     t = (s or "").strip()
@@ -551,6 +568,7 @@ def merge_lines(body_lines, keep_comma=False):
             or is_decoration(stripped)
             or is_dash_wrapped(stripped)
             or is_dash_wrapped(prev)
+            or is_list_start(stripped)
             or indent_of(s) >= 2
             or indent_of(prev) >= 2
         )
