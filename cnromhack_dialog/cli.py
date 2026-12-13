@@ -9,7 +9,9 @@ from . import pipeline
 
 
 def _print_warn(kind, did, ln, w):
-    if kind == "option":
+    if kind == "deco":
+        print("  ! %s 装饰行宽度 %.2f（上限 1.00）：%s" % (did, w, ln))
+    elif kind == "option":
         print("  ! %s 选项行合计 %.2f 全角（上限 6，不含 /）：%s"
               % (did, w / 3.0, ln))
     else:

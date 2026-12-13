@@ -68,7 +68,8 @@ def parse_head(line):
 # ------------------------------------------------------------------ 导出
 def entry_to_text(entry):
     """Entry -> 可翻译文本块（不含结尾空行）。"""
-    logical = textutil.merge_lines(entry.body_lines)
+    logical = textutil.merge_lines(
+        entry.body_lines, keep_comma=textutil.commas_keep_break(entry.dialog_id))
     head = '%s, "' % entry.dialog_id
     if not logical:
         return head + QUOTE
@@ -77,7 +78,10 @@ def entry_to_text(entry):
 
 
 def export_blocks(entries):
-    return NL.join(entry_to_text(e) for e in entries) + NL
+    # 条目之间空一行，方便阅读和逐条翻译
+    if not entries:
+        return ""
+    return (NL + NL).join(entry_to_text(e) for e in entries) + NL
 
 
 def table_line(entry):
@@ -154,7 +158,11 @@ def blocks_to_entries(blocks, template_by_id, page_lines=textutil.PAGE_LINES):
         e = Entry("", b.dialog_id, a, lpp, x, y, lines, 0, 0)
         out.append(e)
         for ln in lines:
-            if textutil.is_decoration(ln):
+            if textutil.is_deco_line(ln) or textutil.is_decoration(ln):
+                # 装饰行不折行，但整行宽度不能超过对话框（1.0）
+                w = textutil.deco_width(ln)
+                if w >= 1.0:
+                    warnings.append(("deco", b.dialog_id, ln, w))
                 continue
             if textutil.is_lua_option(ln) or textutil.is_txt_option(ln):
                 w = textutil.option_w(ln)

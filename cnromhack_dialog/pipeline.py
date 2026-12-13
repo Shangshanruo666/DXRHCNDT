@@ -190,12 +190,14 @@ def chinese_to_lua(txt_path, out_path, skeleton_lua=None, table_path=None,
             seen[ent.dialog_id] = n + 1
             ent.indent = o.indent
             ent.paren = o.paren
+            ent.fn = o.fn
             if not (info and len(info) >= 4):
                 ent.a, ent.x, ent.y = o.a, o.x, o.y
         elif idx < len(src_entries) and src_entries[idx].dialog_id == ent.dialog_id:
             o = src_entries[idx]
             ent.indent = o.indent
             ent.paren = o.paren
+            ent.fn = o.fn
             if not (info and len(info) >= 4):
                 ent.a, ent.x, ent.y = o.a, o.x, o.y
         else:
@@ -302,7 +304,9 @@ def write_warn_report(path, txt_name, jobs):
             notes.append("  %s  条目 %s" % (job.name, did))
             notes.append("      非法字符：%s" % chs)
         for kind, did, ln, w in job.warnings:
-            if kind == "option":
+            if kind == "deco":
+                what = "装饰行宽度 %.2f，超过对话框宽度 1.00" % w
+            elif kind == "option":
                 what = "选项行合计 %.2f 全角，超过 6（不含 /）" % (w / 3.0)
             else:
                 what = "行宽 %.2f 全角，超过 8" % (w / 3.0)
@@ -327,7 +331,7 @@ def write_warn_report(path, txt_name, jobs):
                 lines.append("  " + ln)
             lines.append("")
     if layout:
-        head("排版警告（选项行过长 / 行超宽）")
+        head("排版警告（选项行过长 / 行超宽 / 装饰行过宽）")
         lines.extend(layout)
         lines.append("")
     head("处理建议")
@@ -337,6 +341,8 @@ def write_warn_report(path, txt_name, jobs):
     if layout:
         lines.append("  选项行太长会把选项挤出对话框；行超宽通常是西文单词太长，")
         lines.append("  改用更短的译名或在该处手动换行。")
+        lines.append("  装饰行（---中文--- / ★★★★中文★★★★）宽度按全角 2/17、")
+        lines.append("  - 1/23、★☆ 2/27 累加，到 1 就会伸出对话框，去掉几个字符即可。")
     write_text(path, "\n".join(lines) + "\n")
     return True
 

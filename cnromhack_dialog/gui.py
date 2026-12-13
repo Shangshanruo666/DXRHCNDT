@@ -14,6 +14,14 @@ from . import glyphs, pipeline
 APP_TITLE = "CN RomHack Dialog Workflow"
 
 
+def _warn_text(kind, w):
+    if kind == "deco":
+        return "装饰行宽度 %.2f（上限 1.00）" % w
+    if kind == "option":
+        return "选项行合计 %.2f 全角（上限 6，不含 /）" % (w / 3.0)
+    return "行宽 %.2f 全角（上限 8）" % (w / 3.0)
+
+
 class App(object):
     def __init__(self, root_dir="."):
         self.root_dir = os.path.abspath(root_dir)
@@ -203,11 +211,7 @@ class App(object):
                 for line in job.messages:
                     self._log("  " + line)
                 for kind, did, ln, w in job.warnings:
-                    self._log("  ! %s %s (%s): %s"
-                              % ("选项行合计 %.2f 全角（上限 6，不含 /）" % (w / 3.0)
-                                 if kind == "option"
-                                 else "行宽 %.2f 全角（上限 8）" % (w / 3.0),
-                                 did, ln))
+                    self._log("  ! %s %s: %s" % (did, _warn_text(kind, w), ln))
                 for did, ch, _body in job.bad_chars:
                     self._log("  ! 非法字符 %s: %s"
                               % (did, glyphs.describe_char(ch)))
@@ -239,11 +243,7 @@ class App(object):
                 entries, warns = convert.blocks_to_entries(blocks, {})
                 self._log("%s：%d 条" % (name, len(entries)))
                 for kind, did, ln, w in warns:
-                    self._log("  %s %s (%s): %s"
-                              % ("选项行合计 %.2f 全角（上限 6，不含 /）" % (w / 3.0)
-                                 if kind == "option"
-                                 else "行宽 %.2f 全角（上限 8）" % (w / 3.0),
-                                 did, ln))
+                    self._log("  %s %s: %s" % (did, _warn_text(kind, w), ln))
                     total += 1
                 for e in entries:
                     for ch in gtable.illegal_in("\n".join(e.body_lines)):

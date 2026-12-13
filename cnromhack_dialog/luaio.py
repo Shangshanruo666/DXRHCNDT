@@ -17,8 +17,10 @@ import re
 BS = chr(92)
 QUOTE = '"'
 
+# 函数名可以是别名：`local DEFINE_DIALOG = smlua_text_utils_dialog_replace`
+# 之后写成 `DEFINE_DIALOG(DIALOG_000, ...)` 也认；写回时沿用原来的名字。
 START_RE = re.compile(
-    '^(?P<ind>[ \\t]*)smlua_text_utils_dialog_replace\\('
+    '^(?P<ind>[ \\t]*)(?P<fn>[A-Za-z_][A-Za-z0-9_.]*)\\('
     '(?P<id>DIALOG_\\d+)\\s*,\\s*(?P<a>\\d+)\\s*,\\s*(?P<lpp>\\d+)\\s*,'
     '\\s*(?P<x>\\d+)\\s*,\\s*(?P<y>\\d+)\\s*,\\s*(?P<paren>\\(?)\\s*"'
 )
@@ -28,7 +30,8 @@ class Entry(object):
     """一条 dialog_replace 调用。"""
 
     __slots__ = ('indent', 'dialog_id', 'a', 'lpp', 'x', 'y',
-                 'body_lines', 'start_lineno', 'end_lineno', 'crlf', 'paren')
+                 'body_lines', 'start_lineno', 'end_lineno', 'crlf', 'paren',
+                 'fn')
 
     def __init__(self, indent, dialog_id, a, lpp, x, y, body_lines,
                  start_lineno, end_lineno):
@@ -43,6 +46,7 @@ class Entry(object):
         self.end_lineno = end_lineno
         self.crlf = False
         self.paren = False
+        self.fn = 'smlua_text_utils_dialog_replace'
 
     @property
     def params(self):
@@ -125,6 +129,7 @@ def parse_lua(path, text, crlf=False):
                       body, start, i)
         entry.crlf = crlf
         entry.paren = bool(m.group('paren'))
+        entry.fn = m.group('fn')
         if raw_buf:
             lf.blocks.append(('raw', raw_buf))
             raw_buf = []
@@ -152,8 +157,8 @@ def render_entry(entry):
     out = []
     op = '(' if entry.paren else ''
     close = '))' if entry.paren else ')'
-    head = '%ssmlua_text_utils_dialog_replace(%s, %d, %d, %d, %d, %s"%s' % (
-        entry.indent, entry.dialog_id, entry.a, entry.lpp,
+    head = '%s%s(%s, %d, %d, %d, %d, %s"%s' % (
+        entry.indent, entry.fn, entry.dialog_id, entry.a, entry.lpp,
         entry.x, entry.y, op,
         entry.body_lines[0] if entry.body_lines else '')
     if len(entry.body_lines) <= 1:

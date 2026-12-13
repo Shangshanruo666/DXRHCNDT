@@ -54,7 +54,19 @@ INDENT_RE = re.compile(r"^/{3,}")
 SLASH_RUN_RE = re.compile(r"/+")
 
 # 换行前最后一个字符落在这里 → 判为作者有意换行，导出时保留换行
-BREAK_TAIL = set(".!?;:,。！？；：，、…—」』”’）】》")
+# 句末标点才保留换行；逗号（, ，）不算句子结束，会被拼回一段
+BREAK_TAIL = set(".!?;:-。！？；：、…—」』”’）】》")
+# 例外条目里只有全角逗号算「作者有意换行」，半角逗号仍按普通规则拼回
+COMMA_TAIL = set("，")
+# 这些条目豁免逗号规则（20 = 公主的信）
+COMMA_KEEP_DIGITS = frozenset((20,))
+
+
+def commas_keep_break(dialog_id):
+    """这个条目的逗号是否保留换行（DIALOG_020 / DIALOG_20 都算）。"""
+    m = re.search(r"(\d+)$", dialog_id or "")
+    return bool(m) and int(m.group(1)) in COMMA_KEEP_DIGITS
+
 
 # 「Frauber - xxx」这种孤立符号，合并时要保留它后面的空格
 LOOSE_SYMS = set("-–—~/^&+=|")
@@ -226,6 +238,44 @@ def is_star_line(s):
     return bool(t) and all(ch == "★" for ch in t)
 
 
+# `--WARNING--`、`-小红帽-`、`---标题---`：被破折号夹住的一段话
+DASH_WRAP_RE = re.compile(r"^-{1,3}[^-\s](?:.*[^-\s])?-{1,3}$")
+# 装饰行：首尾都是破折号或星号（`---中文---`、`★★★★中文★★★★`）
+DECO_EDGE = "-★☆"
+
+
+def is_dash_wrapped(s):
+    """整行就是 `-XXX-` / `--XXX--` / `---XXX---`。"""
+    return bool(DASH_WRAP_RE.match((s or "").strip()))
+
+
+def is_deco_line(s):
+    """整行首尾都是 `-` / `★` / `☆` 的装饰行。"""
+    t = (s or "").strip()
+    return len(t) >= 3 and t[0] in DECO_EDGE and t[-1] in DECO_EDGE
+
+
+# 装饰行宽度：全角 2/17、`-` 1/23、`★☆` 2/27，加起来 >= 1 就超出对话框
+DECO_FULL = 2.0 / 17
+DECO_DASH = 1.0 / 23
+DECO_STAR = 2.0 / 27
+
+
+def deco_width(s):
+    """装饰行的总宽度（以对话框宽度为 1）。"""
+    w = 0.0
+    for ch in (s or ""):
+        if ch in "★☆":
+            w += DECO_STAR
+        elif ch == "-":
+            w += DECO_DASH
+        elif char_w(ch) == FULL:
+            w += DECO_FULL
+        else:
+            w += DECO_DASH
+    return w
+
+
 def split_stars(s, cap=STAR_MAX):
     """全 ★ 行按 13 个一行切，不受 8 全角 / 页末 7 全角规则约束。"""
     t = (s or "").strip()
@@ -360,7 +410,7 @@ def _render(blocks, page_lines, page_rule, exempt=-1):
     for item in blocks:
         kind = item[0]
         if kind == "blank":
-            out.append("")              # 连续空行有两行间距，不许合并
+            out.append("")                  # 连续空行 = 两行间距，不合并
             continue
         if kind == "raw":
             out.append(item[1])
@@ -386,6 +436,9 @@ def _to_blocks(text):
             continue
         if is_decoration(s):
             blocks.append(("raw", s))       # 其它装饰行（====）不限宽度
+            continue
+        if is_dash_wrapped(s) or is_deco_line(s):
+            blocks.append(("raw", s))       # ---中文--- / ★★★★中文★★★★ 不折行
             continue
         if is_lua_option(s) or is_txt_option(s):
             blocks.append(("raw", option_to_lua(option_to_text(s))))
@@ -447,15 +500,17 @@ def needs_space(prev_ch, next_ch):
     return not _is_cjk(prev_ch) and not _is_cjk(next_ch)
 
 
-def merge_lines(body_lines):
+def merge_lines(body_lines, keep_comma=False):
     """把 lua 里的物理行合并成逻辑行（用于导出 en 文本）。
 
     * --WARNING-- 这类标记独占一行
     * 选项行（以 / 开头）导出成 `/XX/XXX`
-    * 上一行以标点结尾 → 作者有意换行，保留
+    * 上一行以标点结尾 → 作者有意换行，保留（逗号默认不算，
+      keep_comma=True 时全角逗号 ， 才算，用于公主的信；半角 , 仍按普通规则）
     * 空行、缩进排版（≥2 空格）、装饰符号行 → 保留
     * 其余合并，并在需要处补一个空格
     """
+    tail = BREAK_TAIL | COMMA_TAIL if keep_comma else BREAK_TAIL
     logical = []
     buf = ""
 
@@ -491,9 +546,11 @@ def merge_lines(body_lines):
             or is_label_line(stripped)
             or is_label_line(prev)
             # 上一行以标点结尾：作者有意换行，保留
-            or prev.rstrip()[-1] in BREAK_TAIL
+            or prev.rstrip()[-1] in tail
             or is_decoration(prev)
             or is_decoration(stripped)
+            or is_dash_wrapped(stripped)
+            or is_dash_wrapped(prev)
             or indent_of(s) >= 2
             or indent_of(prev) >= 2
         )

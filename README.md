@@ -59,6 +59,7 @@ python dialog_tool.py init        # 生成所有所需目录
 ```
 DIALOG_000, "--WARNING--
 FLOOR UNSTABLE. DO NOT GROUND-POUND UNDER ANY CIRCUMSTANCES!'"
+
 DIALOG_001, "Hey, you! You better be pretty careful unless you want to be blasted by a water bomb from our enemy! We are peaceful Bob-ombs who love the ocean and sky, but these other guys are completely war-hungry! Their leader is Big Bob-omb, he stole a ★ from us and is using it to win this battle.
 Say, you look pretty tough. Do you think you could do us a favor and get our ★ back?
 Good luck!"
@@ -66,14 +67,16 @@ Good luck!"
 
 几个细节：
 
-* 只有句末标点（`. ! ? ; : ,`）引起的换行才保留；纯硬折行会拼回一段（上面
-  DIALOG_001 的三段就是原文里的三个句号断点），拼回时缺的空格会自动补、多的不会加。
+* 只有句末标点（`. ! ? ; :`）引起的换行才保留；行末是逗号（`,` / `，`）会和
+  下一行拼回同一段（`DIALOG_020` 公主的信例外，全角逗号照样保留换行），纯硬折行同理（上面
+  DIALOG_001 的三段就是原文里的三个句号断点），拼回时缺的空格会自动补。
 * `--WARNING--` 这类标记自己占一行；`Circle: Shelter` 这类列表项、`★★★★` 装饰行、 `/// Cloudy Maze` 这类缩进标记、作者手工居中留出的缩进，导出时都原样保留。
 * 所有选项行（至少两段斜杠，如 `//Go!////Don't Go`、`//Yes////No`）导出时只留单斜杠：
   `/Go!/Don't Go`、`/Yes/No`；`build` 时再把每个 `/` 统一还原成 `//`。
 * 只有一段斜杠的行是小节缩进 / 标签（`/// Cloudy Maze`、`//// Underground Lake`、
   `//(Closed)`、`/--Cabin Proprietor`），斜杠串原样保留，不参与选项归一。
-* 上一行以 `.!?;:,` 或全角标点结尾 → 认作作者有意换行，保留换行。
+* 整行都是 `-XXX-` / `--XXX--` / `---XXX---` 的行将单独成行；
+  行内出现的（`我给了他-五块钱-`）不会拆，原样留着。
 * 其余断行会被合并，西文之间自动补一个空格，中文之间不补。
 
 翻译时**不用**管折行，整段写下来就行，`build` 会按规则重新排。
@@ -86,6 +89,9 @@ Good luck!"
 * 避头标点不落行首、避尾标点不落行尾；`——`、`……` 不可被截断。
 * 西文单词整词换行，不拆开；单个单词就超过一行时宁可超宽。
 * 整行都是 `★` 的装饰行 **13 个一行**。
+* `---中文---`、`★★★★中文★★★★` 这类装饰行（`cn/` 里单独成行时）**不折行**，
+  整行原样输出；但会算宽度：全角 `2/17`、`-` `1/23`、`★☆` `2/27`，
+  合计 **≥ 1** 就写进 warn 报告（其它行不算这个）。
 * 颜文字 `:)` `:P` `xD` 之类即使被当成西文也整体换行，不会被截断。
 * 在 `cn/` 里自己敲的换行优先级最高，不满也照样断。
 * 第二个参数（每页行数）按实际折出来的行数自动重写，最多写 6。
@@ -94,14 +100,16 @@ Good luck!"
 
 ## warn 报告
 
-`build` 之后会逐条比对 `cn_glyphs.h`。非 ASCII 且不在字形表里的字符算非法。
+`build` 之后会逐条比对 `cn_glyphs.h`。ASCII 和 `★ ☆ $` 一律放行，
+其余非 ASCII 且不在字形表里的字符算非法。
 
 检测出问题时会在 `warn/` 里生成文件名与 lua 一致的报告。
 
 同一个报告里还会列出排版问题：
 
 * 选项行去掉 `/` 之后合计超过 6 个全角字符（会把选项挤出对话框）；
-* 某一行超过 8 个全角字符（一般是单个西文单词太长，拆不动）。
+* 某一行超过 8 个全角字符（一般是单个西文单词太长，拆不动）；
+* 装饰行（`---中文---`、`★★★★中文★★★★`）总宽度 ≥ 1，超出对话框。
 
 报告分节：涉及条目与非法字符、含非法字符的原文、排版警告、处理建议。
 

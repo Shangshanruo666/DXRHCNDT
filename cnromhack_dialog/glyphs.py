@@ -8,7 +8,7 @@ import unicodedata
 GLYPH_LINE = re.compile(r'\{\s*"(.)"\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\}')
 
 # 这些符号由原版字体 / 引擎自己画，不算非法字符（ASCII 的本来也一律放行）
-SAFE_SYMBOLS = set("=*★$^|<>+")
+SAFE_SYMBOLS = set("=*★☆$^|<>+")
 
 
 class GlyphTable(object):

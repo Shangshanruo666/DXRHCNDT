@@ -27,9 +27,18 @@ check("句末空格不重复",
       merge(["GROUND-POUND UNDER ", "ANY CIRCUMSTANCES!"]),
       ["GROUND-POUND UNDER ANY CIRCUMSTANCES!"])
 
-check("标点结尾保留换行",
+check("逗号结尾不保留换行",
       merge(["this time? I'm really,", "REALLY fast now! "]),
-      ["this time? I'm really,", "REALLY fast now!"])
+      ["this time? I'm really, REALLY fast now!"])
+check("句号结尾保留换行",
+      merge(["this time?", "I'm really fast now!"]),
+      ["this time?", "I'm really fast now!"])
+check("逗号豁免条目", [T.commas_keep_break(x)
+                   for x in ("DIALOG_020", "DIALOG_20", "DIALOG_120", "DIALOG_021")],
+      [True, True, False, False])
+check("信里全角逗号保留换行", T.merge_lines(["甲，", "乙"], keep_comma=True), ["甲，", "乙"])
+check("信里半角逗号仍合并", T.merge_lines(["甲,", "乙"], keep_comma=True), ["甲,乙"])
+check("信以外的逗号合并", T.merge_lines(["甲，", "乙"]), ["甲，乙"])
 
 check("结尾不留换行",
       merge(["you want to race for", "real."]),
@@ -119,7 +128,7 @@ check("单串不是选项", T.is_lua_option("//提示"), False)
 check("两串才是选项", T.is_lua_option("//Go!//Don't Go"), True)
 
 # 这些符号不算非法字符
-check("符号放行", glyphs.GlyphTable().illegal_in("=*★$^|<>+"), [])
+check("符号放行", glyphs.GlyphTable().illegal_in("=*★☆$^|<>+"), [])
 check("生僻字仍报", glyphs.GlyphTable().illegal_in("龘"), ["龘"])
 
 # 选项行全角合计超 6 记警告（不含 /）
@@ -149,9 +158,46 @@ check("★ 页末也是 13",
       [len(x) for x in T.layout("\n".join(["★" * 13] * 8))], [13] * 8)
 check("★ 不参与普通折行", T.layout("★ 你好 ★"), ["★ 你好 ★"])
 
+# 函数别名（local DEFINE_DIALOG = ...）+ 单行条目
+_src2 = ('local DEFINE_DIALOG = smlua_text_utils_dialog_replace\n'
+         'DEFINE_DIALOG(DIALOG_169, 1, 1, 30, 200, ("Super Teto!"))')
+_lf2 = luaio.parse_lua('y.lua', _src2)
+check("别名函数可解析",
+      [(e.dialog_id, e.fn, e.paren, e.body_lines) for e in _lf2.entries],
+      [("DIALOG_169", "DEFINE_DIALOG", True, ["Super Teto!"])])
+check("别名函数可回写", luaio.render_entry(_lf2.entries[0]),
+      ['DEFINE_DIALOG(DIALOG_169, 1, 1, 30, 200, ("Super Teto!"))'])
+
 # 连续空行是两行间距，导出和折行都不能吞
 check("连续空行合并保留", T.merge_lines(["甲", "", "", "乙"]), ["甲", "", "", "乙"])
 check("连续空行折行保留", T.layout("甲\n\n\n乙"), ["甲", "", "", "乙"])
+
+# 行末是破折号也保留换行（Yours truly-- / Princess Toadstool）
+check("破折号结尾保留换行",
+      merge(["Yours truly--", "Princess Toadstool"]),
+      ["Yours truly--", "Princess Toadstool"])
+# -XXX- / --XXX-- / ---XXX--- 独占一行
+check("行内 -XXX- 不拆", merge(["Yours truly -the floating princess-"]),
+      ["Yours truly -the floating princess-"])
+check("整行 -XXX- 独立成行", merge(["Yours truly", "-the floating princess-"]),
+      ["Yours truly", "-the floating princess-"])
+check("行内破折号不拆", merge(["我给了他-五块钱-"]), ["我给了他-五块钱-"])
+check("装饰行不折行", T.layout("---" + "中" * 14 + "---"),
+      ["---" + "中" * 14 + "---"])
+check("星号包边不折行", T.layout("★" * 4 + "中文" * 6 + "★" * 4),
+      ["★" * 4 + "中文" * 6 + "★" * 4])
+check("装饰行宽度：13 星", round(T.deco_width("★" * 13), 3), 0.963)
+check("装饰行宽度：23 横线", round(T.deco_width("-" * 23), 3), 1.0)
+check("装饰行超宽", T.deco_width("---" + "中" * 9 + "---") >= 1.0, True)
+_blocks = convert.parse_blocks('DIALOG_003, "' + "---" + "中" * 9 + "---" + '"' + chr(10))
+_es, _ws = convert.blocks_to_entries(_blocks, {})
+check("装饰行超宽记警告", [w[0] for w in _ws], ["deco"])
+check("整行 -XXX- 不被合并", merge(["-飘浮公主-", "下一行"]),
+      ["-飘浮公主-", "下一行"])
+_e1 = luaio.Entry("", "DIALOG_001", 1, 1, 30, 200, ["\u4e00"], 0, 0)
+_e2 = luaio.Entry("", "DIALOG_002", 1, 1, 30, 200, ["\u4e8c"], 0, 0)
+check("条目之间空一行", convert.export_blocks([_e1, _e2]).split(chr(10)),
+      ['DIALOG_001, "' + "\u4e00" + '"', "", 'DIALOG_002, "' + "\u4e8c" + '"', ""])
 
 # 导出文本只带 id 和正文，参数不进正文
 _e = luaio.Entry("", "DIALOG_009", 5, 3, 30, 200, ["一行"], 0, 0)
