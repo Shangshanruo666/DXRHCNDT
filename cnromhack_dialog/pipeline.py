@@ -189,11 +189,13 @@ def chinese_to_lua(txt_path, out_path, skeleton_lua=None, table_path=None,
             o = cand[n]
             seen[ent.dialog_id] = n + 1
             ent.indent = o.indent
+            ent.paren = o.paren
             if not (info and len(info) >= 4):
                 ent.a, ent.x, ent.y = o.a, o.x, o.y
         elif idx < len(src_entries) and src_entries[idx].dialog_id == ent.dialog_id:
             o = src_entries[idx]
             ent.indent = o.indent
+            ent.paren = o.paren
             if not (info and len(info) >= 4):
                 ent.a, ent.x, ent.y = o.a, o.x, o.y
         else:

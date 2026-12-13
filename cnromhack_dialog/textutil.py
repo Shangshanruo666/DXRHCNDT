@@ -217,6 +217,21 @@ def is_decoration(s):
     return all(ch == t[0] for ch in t) and not t[0].isalnum()
 
 
+STAR_MAX = 13
+
+
+def is_star_line(s):
+    """整行都是 ★（原版用来做分隔装饰）。"""
+    t = (s or "").strip()
+    return bool(t) and all(ch == "★" for ch in t)
+
+
+def split_stars(s, cap=STAR_MAX):
+    """全 ★ 行按 13 个一行切，不受 8 全角 / 页末 7 全角规则约束。"""
+    t = (s or "").strip()
+    return [t[i:i + cap] for i in range(0, len(t), cap)]
+
+
 # ------------------------------------------------------------ 选项行
 def _is_option(s):
     """以 / 开头、不是缩进标记、且至少两段斜杠。"""
@@ -345,8 +360,7 @@ def _render(blocks, page_lines, page_rule, exempt=-1):
     for item in blocks:
         kind = item[0]
         if kind == "blank":
-            if out and out[-1] != "":
-                out.append("")
+            out.append("")              # 连续空行有两行间距，不许合并
             continue
         if kind == "raw":
             out.append(item[1])
@@ -366,8 +380,12 @@ def _to_blocks(text):
         if not s:
             blocks.append(("blank",))
             continue
+        if is_star_line(s):
+            for chunk in split_stars(s):
+                blocks.append(("raw", chunk))   # 全 ★ 行：13 个一行
+            continue
         if is_decoration(s):
-            blocks.append(("raw", s))       # 装饰行（★★★★）不限宽度
+            blocks.append(("raw", s))       # 其它装饰行（====）不限宽度
             continue
         if is_lua_option(s) or is_txt_option(s):
             blocks.append(("raw", option_to_lua(option_to_text(s))))
@@ -456,7 +474,7 @@ def merge_lines(body_lines):
         if stripped == "":
             flush()
             buf = ""
-            if logical and logical[-1] != "":
+            if logical:
                 logical.append("")
             prev = ""
             continue

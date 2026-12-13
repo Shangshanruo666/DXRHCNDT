@@ -130,6 +130,29 @@ _blocks = convert.parse_blocks('DIALOG_001, "%s"' % _opt)
 _ents, _warns = convert.blocks_to_entries(_blocks, {})
 check("选项超长警告", [w[0] for w in _warns], ["option"])
 
+# 另一种 lua 写法：字符串外面套一层括号、逗号后无空格
+_src = ('smlua_text_utils_dialog_replace(DIALOG_009,5,2,95,150, ("甲'
+        + chr(92) + chr(10) + '乙"))')
+_lf = luaio.parse_lua('x.lua', _src)
+check("括号写法可解析",
+      [(e.dialog_id, e.a, e.lpp, e.x, e.y, e.paren, e.body_lines)
+       for e in _lf.entries],
+      [("DIALOG_009", 5, 2, 95, 150, True, ["甲", "乙"])])
+check("括号写法可回写", luaio.render_entry(_lf.entries[0]),
+      ['smlua_text_utils_dialog_replace(DIALOG_009, 5, 2, 95, 150, ("甲'
+       + chr(92), '乙"))'])
+
+# 全 ★ 行：13 个一行，不受 8 全角 / 页末 7 全角限制
+check("★ 13 个一行", [len(x) for x in T.layout("★" * 30)], [13, 13, 4])
+check("★ 不满 13 不拆", [len(x) for x in T.layout("★" * 13)], [13])
+check("★ 页末也是 13",
+      [len(x) for x in T.layout("\n".join(["★" * 13] * 8))], [13] * 8)
+check("★ 不参与普通折行", T.layout("★ 你好 ★"), ["★ 你好 ★"])
+
+# 连续空行是两行间距，导出和折行都不能吞
+check("连续空行合并保留", T.merge_lines(["甲", "", "", "乙"]), ["甲", "", "", "乙"])
+check("连续空行折行保留", T.layout("甲\n\n\n乙"), ["甲", "", "", "乙"])
+
 # 导出文本只带 id 和正文，参数不进正文
 _e = luaio.Entry("", "DIALOG_009", 5, 3, 30, 200, ["一行"], 0, 0)
 check("导出不带参数", convert.entry_to_text(_e), 'DIALOG_009, "一行"')

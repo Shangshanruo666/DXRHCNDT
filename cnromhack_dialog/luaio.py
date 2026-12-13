@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
 # lua 解析 / 生成
 #
-# 原始格式：
+# 原始格式（两种写法都支持）：
 #   smlua_text_utils_dialog_replace(DIALOG_000, 1, 6, 30, 200, "--WARNING--\
 #   FLOOR UNSTABLE. DO NOT\
 #   ANY CIRCUMSTANCES!'")
 #
-# 续行符是行尾反斜杠；最后一行以 引号+右括号 结束。
+#   smlua_text_utils_dialog_replace(DIALOG_000,1,6,30,200, ("--WARNING--\
+#   FLOOR UNSTABLE.\
+#   ANY CIRCUMSTANCES!"))
+#
+# 续行符是行尾反斜杠；最后一行以 引号（+ 包裹用的右括号）+ 右括号 结束。
 
 import re
 
@@ -16,7 +20,7 @@ QUOTE = '"'
 START_RE = re.compile(
     '^(?P<ind>[ \\t]*)smlua_text_utils_dialog_replace\\('
     '(?P<id>DIALOG_\\d+)\\s*,\\s*(?P<a>\\d+)\\s*,\\s*(?P<lpp>\\d+)\\s*,'
-    '\\s*(?P<x>\\d+)\\s*,\\s*(?P<y>\\d+)\\s*,\\s*"'
+    '\\s*(?P<x>\\d+)\\s*,\\s*(?P<y>\\d+)\\s*,\\s*(?P<paren>\\(?)\\s*"'
 )
 
 
@@ -24,7 +28,7 @@ class Entry(object):
     """一条 dialog_replace 调用。"""
 
     __slots__ = ('indent', 'dialog_id', 'a', 'lpp', 'x', 'y',
-                 'body_lines', 'start_lineno', 'end_lineno', 'crlf')
+                 'body_lines', 'start_lineno', 'end_lineno', 'crlf', 'paren')
 
     def __init__(self, indent, dialog_id, a, lpp, x, y, body_lines,
                  start_lineno, end_lineno):
@@ -38,6 +42,7 @@ class Entry(object):
         self.start_lineno = start_lineno
         self.end_lineno = end_lineno
         self.crlf = False
+        self.paren = False
 
     @property
     def params(self):
@@ -103,8 +108,10 @@ def parse_lua(path, text, crlf=False):
                 cur = lines[i]
                 continue
             break
-        # 尾行必须以 右引号 + 右括号 结尾
-        if cur.endswith(QUOTE + ')'):
+        # 尾行以 右引号（+ 包裹右括号）+ 右括号 结尾
+        if cur.endswith(QUOTE + '))'):
+            tail = cur[:-3]
+        elif cur.endswith(QUOTE + ')'):
             tail = cur[:-2]
         elif cur.endswith(')'):
             tail = cur[:-1]
@@ -117,6 +124,7 @@ def parse_lua(path, text, crlf=False):
                       int(m.group('lpp')), int(m.group('x')), int(m.group('y')),
                       body, start, i)
         entry.crlf = crlf
+        entry.paren = bool(m.group('paren'))
         if raw_buf:
             lf.blocks.append(('raw', raw_buf))
             raw_buf = []
@@ -142,14 +150,17 @@ def load_lua(path):
 def render_entry(entry):
     """把 Entry 渲染成 lua 行列表（换行符由调用方统一处理）。"""
     out = []
-    head = '%ssmlua_text_utils_dialog_replace(%s, %d, %d, %d, %d, "%s' % (
+    op = '(' if entry.paren else ''
+    close = '))' if entry.paren else ')'
+    head = '%ssmlua_text_utils_dialog_replace(%s, %d, %d, %d, %d, %s"%s' % (
         entry.indent, entry.dialog_id, entry.a, entry.lpp,
-        entry.x, entry.y, entry.body_lines[0] if entry.body_lines else '')
+        entry.x, entry.y, op,
+        entry.body_lines[0] if entry.body_lines else '')
     if len(entry.body_lines) <= 1:
-        out.append(head + QUOTE + ')')
+        out.append(head + QUOTE + close)
         return out
     out.append(head + BS)
     for ln in entry.body_lines[1:-1]:
         out.append(ln + BS)
-    out.append(entry.body_lines[-1] + QUOTE + ')')
+    out.append(entry.body_lines[-1] + QUOTE + close)
     return out

@@ -8,7 +8,7 @@ dialog/dialog.lua  ──①export──▶  en/dialog.txt      （可翻译文�
                                   table/dialog.txt   （翻译表：参数对照）
 
 cn/dialog.txt      ──②build───▶  out/dialog.lua     （可直接进游戏的 lua）
-                                  WARN/dialog.txt    （非法字符报告，有问题才生成）
+                                  warn/dialog.txt    （非法字符报告，有问题才生成）
 ```
 
 ## 快速开始
@@ -29,7 +29,7 @@ python dialog_tool.py
 
 ```bash
 python dialog_tool.py export      # dialog/*.lua  -> en/*.txt + table/*.txt
-python dialog_tool.py build       #  cn/*.txt     -> out/*.lua (+ WARN/)
+python dialog_tool.py build       #  cn/*.txt     -> out/*.lua (+ warn/)
 python dialog_tool.py check       # 只检查 cn/ 里的文本，不写 lua
 python dialog_tool.py -C 某目录 build # 指定工作目录
 python dialog_tool.py init        # 生成所有所需目录
@@ -85,6 +85,7 @@ Good luck!"
 * 先按 8 全角分行；折出来超过一页（6 行）时，才按页末 7 字规则重排一次。
 * 避头标点不落行首、避尾标点不落行尾；`——`、`……` 不可被截断。
 * 西文单词整词换行，不拆开；单个单词就超过一行时宁可超宽。
+* 整行都是 `★` 的装饰行 **13 个一行**。
 * 颜文字 `:)` `:P` `xD` 之类即使被当成西文也整体换行，不会被截断。
 * 在 `cn/` 里自己敲的换行优先级最高，不满也照样断。
 * 第二个参数（每页行数）按实际折出来的行数自动重写，最多写 6。
@@ -115,7 +116,7 @@ cnromhack_dialog/
     textutil.py         宽度计算、token 化、折行与合并规则
     convert.py          条目 <-> 纯文本块
     glyphs.py           cn_glyphs.h 解析与非法字符检测
-    pipeline.py         目录级批量流程、WARN 报告
+    pipeline.py         目录级批量流程、warn 报告
     cli.py              命令行子命令
     gui.py              tkinter 界面
 _t_spec.py              回归自测：python -X utf8 _t_spec.py

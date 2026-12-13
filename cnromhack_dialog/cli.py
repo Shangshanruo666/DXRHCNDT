@@ -53,6 +53,15 @@ def cmd_build(args):
     return 0
 
 
+def cmd_init(args):
+    """建好全部子目录（Android 上没法手动建目录时用）。"""
+    dirs = pipeline.init_all(args.root)
+    print("已创建：")
+    for name in pipeline.ALL_DIRS:
+        print("  " + dirs[name])
+    return 0
+
+
 def cmd_check(args):
     """只检查 cn/ 文本的排版与字形，不写 lua。"""
     from . import convert, glyphs
@@ -103,6 +112,9 @@ def main(argv=None):
 
     sp = sub.add_parser("check", help="只检查 cn/ 里的文本")
     sp.set_defaults(func=cmd_check)
+
+    sp = sub.add_parser("init", help="建好 dialog/ en/ table/ cn/ out/ warn/")
+    sp.set_defaults(func=cmd_init)
 
     sp = sub.add_parser("gui", help="启动图形界面")
     sp.set_defaults(func=lambda a: __import__(
