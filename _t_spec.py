@@ -63,6 +63,20 @@ _paras = T.layout("地面不稳\n定。在任何情况下")
 if _paras[0] != "地面不稳" or "".join(_paras) != "地面不稳定性。在任何情况下".replace("性", ""):
     fails.append(("保留用户换行", _paras, "首行应为「地面不稳」且拼回等于原文"))
 
+# `/X/X` 选项行的斜杠搭配表
+check("选项斜杠 1,1", T.option_to_lua("/Go/No"), "//Go////No")
+check("选项斜杠 1,2", T.option_to_lua("/Go!/不去"), "//Go!////不去")
+check("选项斜杠 2,3", T.option_to_lua("/出发/放弃了"), "//出发///放弃了")
+check("选项斜杠 2,4", T.option_to_lua("/出发/真的放弃"), "//出发//真的放弃")
+check("选项斜杠 3,2", T.option_to_lua("/出发吧/不去"), "//出发吧/不去")
+check("选项斜杠 3,4", T.option_to_lua("/出发吧/真的放弃"), "/出发吧/真的放弃")
+check("选项斜杠 4,2", T.option_to_lua("/真的放弃/不去"), "/真的放弃/不去")
+check("选项斜杠回退 4,4", T.option_to_lua("/真的放弃/真的放弃"),
+      "//真的放弃//真的放弃")
+_b = convert.parse_blocks('DIALOG_004, "/真的放弃/真的放弃"' + chr(10))
+_es, _ws = convert.blocks_to_entries(_b, {})
+check("选项斜杠回退记警告", "option_fmt" in [w[0] for w in _ws], True)
+
 # 编号列表项各自成行（阿拉伯 / 中文 / 英文数字）
 check("S1- 列表项", merge(["Star Names:", "S1-Vanish Cap Unlocked!",
                           "S2-Deathzone Speedrun"]),
@@ -131,8 +145,8 @@ if T.text_w(_l[5]) > T.PAGE_LAST_UNIT3:
 # 选项行：导出 / 生成 双向归一
 check("选项导出 //XX//XXX", T.option_to_text("//Go!////Don't Go"), "/Go!/Don't Go")
 check("选项导出 //XX////XXX", T.option_to_text("//Yes////No"), "/Yes/No")
-check("选项生成 //XX//XXX", T.option_to_lua("/Go!/Don't Go"), "//Go!//Don't Go")
-check("选项生成不重复 4 斜杠", T.option_to_lua("//Go!//Don't Go"), "//Go!//Don't Go")
+check("选项生成 //XX//XXX", T.option_to_lua("/Go!/Don't Go"), "//Go!////Don't Go")
+check("选项斜杠按字数重算", T.option_to_lua("//Go!//Don't Go"), "//Go!////Don't Go")
 check("单斜杠标签不动", T.option_to_lua("/--Cabin Proprietor"), "/--Cabin Proprietor")
 check("缩进标记不动", T.option_to_lua("/// Cloudy Maze"), "/// Cloudy Maze")
 # 只有一段斜杠的缩进 / 标签行：斜杠串原样保留，不算选项行
@@ -188,6 +202,13 @@ check("别名函数可回写", luaio.render_entry(_lf2.entries[0]),
 # 连续空行是两行间距，导出和折行都不能吞
 check("连续空行合并保留", T.merge_lines(["甲", "", "", "乙"]), ["甲", "", "", "乙"])
 check("连续空行折行保留", T.layout("甲\n\n\n乙"), ["甲", "", "", "乙"])
+
+# 行尾分页标记（1 of 5）
+check("分页标记保留换行", merge(["Page 1 of 5", "Next line"]),
+      ["Page 1 of 5", "Next line"])
+check("分页标记带括号", merge(["(2 of 3)", "\u7ee7\u7eed"]), ["(2 of 3)", "\u7ee7\u7eed"])
+check("分页标记不误判", merge(["This is one of 5 things", "and more"]),
+      ["This is one of 5 things and more"])
 
 # 行末是破折号也保留换行（Yours truly-- / Princess Toadstool）
 check("破折号结尾保留换行",

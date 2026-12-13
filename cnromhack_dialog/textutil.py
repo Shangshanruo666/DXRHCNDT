@@ -58,6 +58,8 @@ SLASH_RUN_RE = re.compile(r"/+")
 BREAK_TAIL = set(".!?;:-。！？；：、…—」』”’）】》")
 # 例外条目里只有全角逗号算「作者有意换行」，半角逗号仍按普通规则拼回
 COMMA_TAIL = set("，")
+# 行尾分页标记：`1 of 5`、`Page 5 of 10`、`(2 of 3)` 这类，后面的换行必须保留
+PAGE_MARK_RE = re.compile(r"\d{1,3}\s+of\s+\d{1,3}[)\]\.]?$", re.IGNORECASE)
 # 这些条目豁免逗号规则（20 = 公主的信）
 COMMA_KEEP_DIGITS = frozenset((20,))
 
@@ -329,18 +331,44 @@ def option_to_text(s):
     return "/" + "/".join(parts)
 
 
-def option_to_lua(s):
-    """文本选项行 -> lua 选项行：`/Go!/Don't Go` -> `//Go!//Don't Go`。
+# `/X/X` 选项行：斜杠数量按两个选项的全角字数选（第一项, 第二项）-> (前导, 分隔)
+OPTION_SLASH = {
+    (1, 1): ("//", "////"), (1, 2): ("//", "////"),
+    (1, 3): ("//", "////"), (1, 4): ("//", "///"),
+    (2, 1): ("//", "///"), (2, 2): ("//", "///"),
+    (2, 3): ("//", "///"), (2, 4): ("//", "//"),
+    (3, 1): ("//", "/"), (3, 2): ("//", "/"),
+    (3, 3): ("//", "/"), (3, 4): ("/", "/"),
+    (4, 1): ("/", "/"), (4, 2): ("/", "/"),
+    (4, 3): ("/", "/"),
+}
 
+
+def option_parts(s):
+    """把选项行拆成各个选项文本（去掉斜杠段）。"""
+    return [p for p in SLASH_RUN_RE.split((s or "").strip()) if p]
+
+
+def option_units(s):
+    """选项文字折算成全角字数（西文 3 个算 1 个，四舍五入，最少 1）。"""
+    return max(1, int(option_w(s) / float(FULL) + 0.5))
+
+
+def option_to_lua(s):
+    """文本选项行 -> lua 选项行，斜杠数量按两个选项的字数选。
+
+    `/Go/No` 两个选项各 1、2 字 -> `//Go////No`；分类不了的回退 `//X//X`。
     只有一个选项（`/--小屋主人` 这种标签）时保持原样。
     """
     t = (s or "").strip()
     if not is_txt_option(t):
         return t
-    parts = [p for p in re.split(r"/+", t) if p]
-    if len(parts) < 2:
-        return t
-    return "//" + "//".join(parts)
+    parts = option_parts(t)
+    if len(parts) != 2:
+        return ("//" + "//".join(parts)) if parts else t
+    pre, sep = OPTION_SLASH.get((option_units(parts[0]), option_units(parts[1])),
+                                ("//", "//"))
+    return pre + parts[0] + sep + parts[1]
 
 
 def option_w(s):
@@ -569,6 +597,7 @@ def merge_lines(body_lines, keep_comma=False):
             or is_dash_wrapped(stripped)
             or is_dash_wrapped(prev)
             or is_list_start(stripped)
+            or PAGE_MARK_RE.search(prev.rstrip())
             or indent_of(s) >= 2
             or indent_of(prev) >= 2
         )

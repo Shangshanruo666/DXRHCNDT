@@ -157,6 +157,20 @@ def blocks_to_entries(blocks, template_by_id, page_lines=textutil.PAGE_LINES):
         a = b.a if b.a is not None else (ta if ta is not None else 1)
         e = Entry("", b.dialog_id, a, lpp, x, y, lines, 0, 0)
         out.append(e)
+        # `/X/X` 选项行：两个选项的字数必须能对上斜杠搭配表，否则 build 回退 //X//X
+        for raw in b.text.split(NL):
+            t = raw.strip()
+            if not textutil.is_txt_option(t):
+                continue
+            parts = textutil.option_parts(t)
+            if len(parts) != 2:
+                warnings.append(("option_fmt", b.dialog_id, t,
+                                 "%d 个选项" % len(parts)))
+                continue
+            pair = (textutil.option_units(parts[0]), textutil.option_units(parts[1]))
+            if pair not in textutil.OPTION_SLASH:
+                warnings.append(("option_fmt", b.dialog_id, t,
+                                 "第一项 %d 字、第二项 %d 字" % pair))
         for ln in lines:
             if textutil.is_deco_line(ln) or textutil.is_decoration(ln):
                 # 装饰行不折行，但整行宽度不能超过对话框（1.0）

@@ -17,6 +17,8 @@ APP_TITLE = "CN RomHack Dialog Workflow"
 def _warn_text(kind, w):
     if kind == "deco":
         return "装饰行宽度 %.2f（上限 1.00）" % w
+    if kind == "option_fmt":
+        return "选项行字数无法分类（%s），已回退 //X//X" % w
     if kind == "option":
         return "选项行合计 %.2f 全角（上限 6，不含 /）" % (w / 3.0)
     return "行宽 %.2f 全角（上限 8）" % (w / 3.0)

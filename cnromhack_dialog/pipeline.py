@@ -289,6 +289,7 @@ def write_warn_report(path, txt_name, jobs):
     notes = []
     bodies = []
     layout = []
+    kinds = set()
     for job in jobs:
         grouped = {}
         order = []
@@ -306,10 +307,13 @@ def write_warn_report(path, txt_name, jobs):
         for kind, did, ln, w in job.warnings:
             if kind == "deco":
                 what = "装饰行宽度 %.2f，超过对话框宽度 1.00" % w
+            elif kind == "option_fmt":
+                what = "选项行字数无法分类（%s），已回退 //X//X" % w
             elif kind == "option":
                 what = "选项行合计 %.2f 全角，超过 6（不含 /）" % (w / 3.0)
             else:
                 what = "行宽 %.2f 全角，超过 8" % (w / 3.0)
+            kinds.add(kind)
             layout.append("  %s  %s  %s" % (job.name, did, what))
             layout.append("      %s" % ln)
 
@@ -331,18 +335,26 @@ def write_warn_report(path, txt_name, jobs):
                 lines.append("  " + ln)
             lines.append("")
     if layout:
-        head("排版警告（选项行过长 / 行超宽 / 装饰行过宽）")
+        head("排版警告（选项行过长 / 行超宽 / 装饰行过宽 / 选项斜杠回退）")
         lines.extend(layout)
         lines.append("")
     head("处理建议")
     if notes:
         lines.append("  非法字符不在 cn_glyphs.h 里，游戏内会显示为空白或乱码。")
         lines.append("  请把它们替换成字符表里已有的字形，或在 cn_glyphs.h 中补充。")
-    if layout:
+    if "option" in kinds or "wide" in kinds:
         lines.append("  选项行太长会把选项挤出对话框；行超宽通常是西文单词太长，")
         lines.append("  改用更短的译名或在该处手动换行。")
+    if "deco" in kinds:
         lines.append("  装饰行（---中文--- / ★★★★中文★★★★）宽度按全角 2/17、")
         lines.append("  - 1/23、★☆ 2/27 累加，到 1 就会伸出对话框，去掉几个字符即可。")
+    if "option_fmt" in kinds:
+        lines.append("  选项行斜杠写法能自动分类的字数（全角，西文 3 个算 1 个）：")
+        lines.append("      第一项 1 字：第二项 1~3 字 -> //X////X，第二项 4 字 -> //X///X")
+        lines.append("      第一项 2 字：第二项 1~3 字 -> //X///X，第二项 4 字 -> //X//X")
+        lines.append("      第一项 3 字：第二项 1~3 字 -> //X/X，  第二项 4 字 -> /X/X")
+        lines.append("      第一项 4 字：第二项 1~3 字 -> /X/X")
+        lines.append("  其余（两个都 4 字 / 任一项超过 4 字 / 选项数不是 2）会回退 //X//X。")
     write_text(path, "\n".join(lines) + "\n")
     return True
 
